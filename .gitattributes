@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.onnx -text
+*.webp -text
+# Source TSV records may end with an empty tab-separated hint.
+web/data/texts/*.tsv -whitespace
