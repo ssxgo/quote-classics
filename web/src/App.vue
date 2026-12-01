@@ -2,17 +2,29 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import BookLeaf from './BookLeaf.vue'
 import { paginate, pageFor } from './pages.mjs'
+import inkDeer from './ink-deer.webp'
+import pageTurnSound from './page-turn.wav'
+
+const soundPreference = 'classics:page-sound'
+const soundEnabled = ref(false)
+let pageAudio
+
+try {
+  soundEnabled.value = localStorage.getItem(soundPreference) === 'on'
+} catch {
+  // The control still works for this visit when storage is unavailable.
+}
 
 const examples = [
-  { query: '从复习旧知识得到新的理解', label: '温故知新' },
-  { query: '像水一样滋养万物而不争', label: '上善若水' },
-  { query: '观点不一样也能彼此尊重、和睦相处', label: '和而不同' },
+  { label: '精神内耗', query: '精神内耗：反复自责和担心，把大量精力消耗在内心的冲突里' },
+  { label: '韧性', query: '韧性：遇到冲击和挫折仍能坚持，也能逐渐适应变化并恢复' },
+  { label: '敬自己一杯', query: '敬自己一杯：回顾过去的经历，认可自己为生活付出的努力' },
+  { label: '千百次练习只为这一刻', query: '千百次练习只为这一刻' },
+  { label: '反内卷', query: '反内卷：减少无意义的过度竞争，把精力用在创造实际价值上' },
 ]
 const books = shallowRef([])
 const loadError = ref('')
 const position = ref({ work: 'analects', chapter: 0, page: 0 })
-const pending = ref(null)
-const turn = shallowRef(null)
 const revealed = ref(0)
 const query = ref('')
 const scope = ref('all')
@@ -27,7 +39,6 @@ const reader = ref(null)
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const reduced = ref(motion.matches)
 let revealFrame = 0
-let turnTimer = 0
 let request
 
 const bookById = computed(() => new Map(books.value.map(book => [book.id, book])))
@@ -37,21 +48,13 @@ const pages = computed(() => chapter.value ? paginate(chapter.value.sections) : 
 const page = computed(() => pages.value[position.value.page])
 const section = computed(() => chapter.value?.sections.find(item => item.id === page.value?.id))
 const annotation = computed(() => section.value?.annotation)
-const target = computed(() => pending.value ?? position.value)
-const targetBook = computed(() => bookById.value.get(target.value.work))
-const targetChapter = computed(() => targetBook.value?.chapters[target.value.chapter])
-const targetPages = computed(() => {
-  const sections = targetChapter.value?.sections
-  return sections ? paginate(sections) : []
-})
-const leafPage = computed(() => turn.value ? targetPages.value[target.value.page] : page.value)
 const bookPageCounts = computed(() => book.value?.chapters.map(item => paginate(item.sections).length) ?? [])
 const bookPageNumber = computed(() => position.value.page + 1
   + bookPageCounts.value.slice(0, position.value.chapter).reduce((sum, count) => sum + count, 0))
 const totalBookPages = computed(() => bookPageCounts.value.reduce((sum, count) => sum + count, 0))
-const canBack = computed(() => Boolean(target.value.chapter || target.value.page))
-const canForward = computed(() => target.value.page < targetPages.value.length - 1
-  || target.value.chapter < (targetBook.value?.chapters.length ?? 0) - 1)
+const canBack = computed(() => Boolean(position.value.chapter || position.value.page))
+const canForward = computed(() => position.value.page < pages.value.length - 1
+  || position.value.chapter < (book.value?.chapters.length ?? 0) - 1)
 const currentHit = computed(() => selectedHit.value?.id === section.value?.id ? selectedHit.value : null)
 const fullPage = computed(() => Array.from(page.value?.traditional ?? '').length)
 
@@ -73,45 +76,50 @@ function beginReveal() {
   if (fullPage.value) revealFrame = requestAnimationFrame(tick)
 }
 
-function settle() {
-  clearTimeout(turnTimer)
-  if (pending.value) position.value = pending.value
-  pending.value = null
-  turn.value = null
+function toggleSound() {
+  soundEnabled.value = !soundEnabled.value
+  if (!soundEnabled.value) pageAudio?.pause()
+  try {
+    localStorage.setItem(soundPreference, soundEnabled.value ? 'on' : 'off')
+  } catch {
+    // Keep the current setting for this visit.
+  }
+}
+
+function playPageSound() {
+  if (!soundEnabled.value) return
+  pageAudio ??= new Audio(pageTurnSound)
+  pageAudio.currentTime = 0
+  pageAudio.play().catch(() => {})
+}
+
+function navigate(next) {
+  if (Object.keys(next).every(key => next[key] === position.value[key])) return
+  if (page.value) playPageSound()
+  position.value = next
   if (selectedHit.value && selectedHit.value.id !== section.value?.id) selectedHit.value = null
   beginReveal()
 }
 
-function navigate(next, direction = 1) {
-  if (Object.keys(next).every(key => next[key] === target.value[key])) return
-  if (!turn.value && page.value && !reduced.value) {
-    revealAll()
-    turn.value = { title: book.value.traditional, chapter: chapter.value.traditional, page: page.value, direction }
-    turnTimer = window.setTimeout(settle, 440)
-  }
-  pending.value = next
-  if (!turn.value || reduced.value) settle()
-}
-
 function flip(direction) {
   if (direction < 0 ? !canBack.value : !canForward.value) return
-  const current = target.value
+  const current = position.value
   const pageIndex = current.page + direction
-  if (pageIndex >= 0 && pageIndex < targetPages.value.length) {
-    navigate({ ...current, page: pageIndex }, direction)
+  if (pageIndex >= 0 && pageIndex < pages.value.length) {
+    navigate({ ...current, page: pageIndex })
     return
   }
   const chapterIndex = current.chapter + direction
-  const previous = direction < 0 ? paginate(targetBook.value.chapters[chapterIndex].sections).length - 1 : 0
-  navigate({ ...current, chapter: chapterIndex, page: previous }, direction)
+  const previous = direction < 0 ? bookPageCounts.value[chapterIndex] - 1 : 0
+  navigate({ ...current, chapter: chapterIndex, page: previous })
 }
 
 function selectBook(work) {
-  if (target.value.work !== work) navigate({ work, chapter: 0, page: 0 })
+  if (position.value.work !== work) navigate({ work, chapter: 0, page: 0 })
 }
 
 function selectChapter(index) {
-  navigate({ ...target.value, chapter: index, page: 0 }, index < target.value.chapter ? -1 : 1)
+  navigate({ ...position.value, chapter: index, page: 0 })
 }
 
 function openHit(hit) {
@@ -148,10 +156,7 @@ function onKeys(event) {
 
 function motionChanged(event) {
   reduced.value = event.matches
-  if (reduced.value) {
-    if (turn.value) settle()
-    else revealAll()
-  }
+  if (reduced.value) revealAll()
 }
 
 function submitOnEnter(event) {
@@ -214,7 +219,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKeys)
   motion.removeEventListener('change', motionChanged)
   cancelAnimationFrame(revealFrame)
-  clearTimeout(turnTimer)
+  pageAudio?.pause()
   request?.abort()
 })
 </script>
@@ -235,7 +240,7 @@ onUnmounted(() => {
       <div class="intro-art" aria-hidden="true"></div>
     </div>
     <nav v-if="books.length" class="bookshelf" aria-label="选择典籍">
-      <button v-for="item in books" :key="item.id" type="button" :aria-pressed="target.work === item.id"
+      <button v-for="item in books" :key="item.id" type="button" :aria-pressed="position.work === item.id"
         @click="selectBook(item.id)">{{ item.title }}</button>
     </nav>
 
@@ -248,32 +253,38 @@ onUnmounted(() => {
       <section ref="reader" class="reader" aria-labelledby="reader-title">
         <div class="reader-toolbar">
           <h2 id="reader-title">{{ book.title }}</h2>
-          <label class="chapter-picker">
-            <span>目录</span>
-            <select :key="target.work" :value="target.chapter" aria-label="选择篇章" @change="selectChapter(Number($event.target.value))">
-              <option v-for="(item, index) in targetBook.chapters" :key="item.number" :value="index">{{ item.name }}</option>
-            </select>
-          </label>
+          <div class="reader-tools">
+            <button class="sound-toggle" type="button" :aria-pressed="soundEnabled" @click="toggleSound">
+              翻页声
+            </button>
+            <label class="chapter-picker">
+              <span>目录</span>
+              <select :key="position.work" :value="position.chapter" aria-label="选择篇章" @change="selectChapter(Number($event.target.value))">
+                <option v-for="(item, index) in book.chapters" :key="item.number" :value="index">{{ item.name }}</option>
+              </select>
+            </label>
+          </div>
         </div>
 
-        <div class="book-stage" :aria-busy="Boolean(turn)">
-          <BookLeaf :title="targetBook.traditional" :chapter="targetChapter.traditional" :text="leafPage.traditional"
-            :visible="turn ? 0 : revealed" :part="leafPage.part" :parts="leafPage.parts" />
-          <div v-if="turn" class="turn-sheet" :class="{ backward: turn.direction < 0 }" aria-hidden="true">
-            <BookLeaf :title="turn.title" :chapter="turn.chapter" :text="turn.page.traditional"
-              :visible="Infinity" :part="turn.page.part" :parts="turn.page.parts" />
-          </div>
+        <div class="book-stage">
+          <BookLeaf :title="book.traditional" :chapter="chapter.traditional" :text="page.traditional"
+            :visible="revealed" :part="page.part" :parts="page.parts" />
         </div>
 
         <div class="reader-footer">
           <button class="page-button" type="button" :disabled="!canBack" @click="flip(-1)">← <span>上一页</span></button>
           <div class="pagination">
             <span aria-live="polite">第 {{ bookPageNumber }} / {{ totalBookPages }} 页</span>
-            <button class="text-button reveal-button" type="button" :disabled="revealed >= fullPage || Boolean(turn)"
+            <button class="text-button reveal-button" type="button" :disabled="revealed >= fullPage"
               @click="revealAll">立即显示全文</button>
           </div>
           <button class="page-button" type="button" :disabled="!canForward" @click="flip(1)"><span>下一页</span> →</button>
         </div>
+
+        <figure v-if="annotation?.diagram?.length" class="diagram">
+          <figcaption>文意</figcaption>
+          <ol><li v-for="step in annotation.diagram" :key="step">{{ step }}</li></ol>
+        </figure>
       </section>
 
       <section class="panel search-panel" aria-labelledby="search-title">
@@ -290,12 +301,12 @@ onUnmounted(() => {
             <button class="primary" type="submit">{{ searching ? '查找中…' : '查找原文 →' }}</button>
           </div>
         </form>
-        <div v-if="!searched" class="examples">
+        <div class="examples">
           <span>试试</span>
           <button v-for="example in examples" :key="example.label" type="button" :aria-label="`试试：${example.query}`"
             @click="search(example.query)">{{ example.label }}</button>
         </div>
-        <div v-else class="results" :aria-busy="searching">
+        <div v-if="searched" class="results" :aria-busy="searching">
           <p v-if="searching" class="muted" role="status">正在查找相关章句…</p>
           <p v-else-if="searchError" class="muted" role="status">{{ searchError }}</p>
           <template v-else>
@@ -313,7 +324,7 @@ onUnmounted(() => {
                 </button>
               </li>
             </ul>
-            <p v-if="results.length" class="similarity-note">百分比为 BGE 余弦相似度，不代表匹配准确率。</p>
+            <p v-if="results.length" class="similarity-note">百分比为 BGE 余弦相似度。</p>
           </template>
         </div>
       </section>
@@ -336,10 +347,6 @@ onUnmounted(() => {
             <span class="annotation-title">{{ annotation.title }}</span>
           </div>
           <p class="meaning">{{ annotation.meaning }}</p>
-          <figure class="diagram">
-            <figcaption>文意</figcaption>
-            <ol><li v-for="step in annotation.diagram" :key="step">{{ step }}</li></ol>
-          </figure>
           <h3>{{ annotation.contextType }}</h3>
           <p>{{ annotation.context }}</p>
           <p class="annotation-source">出处 · <a :href="annotation.sourceUrl" target="_blank" rel="noopener">{{ annotation.source }} <span aria-hidden="true">↗</span></a></p>
@@ -363,4 +370,8 @@ onUnmounted(() => {
       <p><a href="https://www.metmuseum.org/art/collection/search/39915" target="_blank" rel="noopener">题图 · 传屈鼎《夏山图》，大都会艺术博物馆（公版）↗</a></p>
     </dialog>
   </main>
+
+  <div class="shell page-deer" aria-hidden="true">
+    <img :src="inkDeer" alt="" width="480" height="240">
+  </div>
 </template>

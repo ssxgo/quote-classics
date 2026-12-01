@@ -103,7 +103,7 @@ h1, h2, h3, p, ol, ul, figure { margin: 0; }
   column-gap: 24px;
   row-gap: 16px;
   align-items: start;
-  padding: 21px 0 48px;
+  padding: 21px 0 12px;
 }
 .reader {
   grid-area: reader;
@@ -120,7 +120,25 @@ h1, h2, h3, p, ol, ul, figure { margin: 0; }
 }
 .reader-toolbar, .reader-footer, .search-actions, .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .reader-toolbar { margin-bottom: 15px; }
-.reader-toolbar h2 { font: 700 1.35rem var(--serif); letter-spacing: .13em; }
+.reader-toolbar h2 { flex-shrink: 0; font: 700 1.35rem var(--serif); letter-spacing: .13em; }
+.reader-tools { display: flex; min-width: 0; align-items: center; gap: 10px; }
+.sound-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid #768374;
+  border-radius: 4px;
+  background: #354438;
+  color: #fbf3dd;
+  font-size: .76rem;
+}
+.sound-toggle::before { content: ""; width: 7px; height: 7px; border: 1px solid currentColor; border-radius: 50%; }
+.sound-toggle:hover { border-color: #dbcaa1; }
+.sound-toggle[aria-pressed="true"] { color: #fff1c2; border-color: #c9b782; }
+.sound-toggle[aria-pressed="true"]::before { background: currentColor; }
 .chapter-picker { min-width: 0; display: flex; align-items: center; gap: 8px; color: #e3dbc9; font-size: .8rem; }
 .chapter-picker span { white-space: nowrap; }
 select {
@@ -138,7 +156,6 @@ select {
   height: clamp(348px, 51vh, 490px);
   position: relative;
   isolation: isolate;
-  perspective: 1250px;
   margin: 0 3px;
 }
 .leaf {
@@ -215,6 +232,28 @@ select {
 .vertical-text span:not(.concealed) { animation: ink-appear .14s ease-out both; }
 .vertical-text .concealed { visibility: hidden; }
 @keyframes ink-appear { from { opacity: .72; } to { opacity: 1; } }
+.page-deer {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(12px, 1.6vw, 22px);
+  padding: 0 23px 24px;
+  pointer-events: none;
+}
+.page-deer::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  margin-bottom: 5px;
+  background: linear-gradient(to right, #bda98a, var(--line) 78%, transparent);
+}
+.page-deer img {
+  display: block;
+  flex: none;
+  width: clamp(104px, 12vw, 156px);
+  height: auto;
+  opacity: .82;
+  mix-blend-mode: multiply;
+}
 .seal {
   pointer-events: none;
   position: absolute;
@@ -227,19 +266,6 @@ select {
   font: .82rem var(--book-font);
   transform: rotate(-6deg);
   mix-blend-mode: multiply;
-}
-.turn-sheet { position: absolute; inset: 0; transform-origin: right center; animation: turn-next .44s ease-in-out both; pointer-events: none; }
-.turn-sheet.backward { transform-origin: left center; animation-name: turn-back; }
-.turn-sheet::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #69452650, #faf0cc45 60%, transparent); }
-@keyframes turn-next {
-  0% { transform: rotateY(0); opacity: 1; }
-  68% { opacity: .85; }
-  100% { transform: rotateY(100deg); opacity: 0; }
-}
-@keyframes turn-back {
-  0% { transform: rotateY(0); opacity: 1; }
-  68% { opacity: .85; }
-  100% { transform: rotateY(-100deg); opacity: 0; }
 }
 .reader-footer { margin-top: 22px; }
 .page-button {
@@ -287,7 +313,11 @@ select {
 .examples button:hover { border-color: var(--red); }
 .results { margin-top: 11px; }
 .results-title, .muted { color: var(--muted); font-size: .8rem; line-height: 1.6; }
-.result-list { list-style: none; padding: 0 4px 0 0; margin-top: 7px; max-height: 210px; overflow: auto; }
+.result-list { list-style: none; padding: 0 4px 0 0; margin-top: 7px; max-height: 210px; overflow: auto; animation: results-arrive .18s cubic-bezier(0, 0, .38, .9) both; }
+@keyframes results-arrive {
+  from { opacity: .4; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .result-list li + li { margin-top: 5px; }
 .result-list button { display: block; width: 100%; text-align: left; padding: 7px 9px; border: 1px solid var(--line); border-radius: 4px; background: #fbf7ee; color: var(--ink); }
 .result-list button:hover, .result-list button[aria-current="true"] { background: #f3e6d9; border-color: #c39583; }
@@ -308,7 +338,7 @@ select {
 .section-heading .annotation-title { padding: 3px 6px; border: 1px solid #cb9b86; border-radius: 2px; font: 700 .88rem var(--serif); color: var(--red-dark); }
 .annotation .annotation-source { color: var(--muted); font-size: .73rem; }
 .annotation-source a { text-underline-offset: .2em; overflow-wrap: anywhere; }
-.diagram { margin-top: 13px; padding: 10px 9px 12px; background: #f2f1e8; border-top: 1px solid #d6d7c7; border-bottom: 1px solid #d6d7c7; }
+.diagram { margin-top: 15px; padding: 10px 9px 12px; background: #f2f1e8; border: 1px solid #d6d7c7; border-radius: 4px; }
 .diagram figcaption { color: #555e4b; font-size: .74rem; margin-bottom: 10px; }
 .diagram ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; list-style: none; padding: 0; }
 .diagram li { position: relative; display: grid; place-items: center; text-align: center; min-height: 39px; padding: 5px; border: 1px solid #ccd1bc; border-radius: 2px; background: #fbfcf3; color: #394435; font: 700 .8rem/1.4 var(--serif); }
@@ -330,6 +360,7 @@ select {
   .bookshelf button { padding: 11px 4px; font-size: 1rem; }
   .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "search" "reader" "notes"; padding-top: 14px; }
   .reader { position: relative; top: 0; scroll-margin-top: 10px; padding: 13px 11px 12px; }
+  .page-deer { padding-inline: 12px; }
   .book-stage { height: 375px; }
   .leaf-frame { inset: 19px 29px 19px 15px; padding: 9px 7px 9px 23px; gap: 8px; }
   .leaf-inscription { min-width: 24px; max-width: 24px; }
@@ -342,10 +373,12 @@ select {
 
 @media (max-width: 360px) {
   .shell { width: calc(100% - 20px); }
+  .reader-tools { gap: 7px; }
+  .chapter-picker select { max-width: 32vw; }
   .panel, .reading-notes { padding-inline: 12px; }
   .page-button { padding-inline: 6px; font-size: .76rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .turn-sheet, .turn-sheet.backward, .vertical-text span:not(.concealed) { animation: none; }
+  .vertical-text span:not(.concealed), .result-list { animation: none; }
 }
