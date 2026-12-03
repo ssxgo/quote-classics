@@ -29,6 +29,10 @@ const revealed = ref(0)
 const query = ref('')
 const scope = ref('all')
 const results = ref([])
+const citation = shallowRef(null)
+const connectionIndex = ref(0)
+const copyStatus = ref('')
+const action = ref('search')
 const selectedHit = shallowRef(null)
 const searched = ref(false)
 const searching = ref(false)
@@ -57,6 +61,7 @@ const canForward = computed(() => position.value.page < pages.value.length - 1
   || position.value.chapter < (book.value?.chapters.length ?? 0) - 1)
 const currentHit = computed(() => selectedHit.value?.id === section.value?.id ? selectedHit.value : null)
 const fullPage = computed(() => Array.from(page.value?.traditional ?? '').length)
+const citationText = computed(() => citation.value?.connections?.[connectionIndex.value]?.text ?? citation.value?.text)
 
 function revealAll() {
   cancelAnimationFrame(revealFrame)
@@ -122,14 +127,14 @@ function selectChapter(index) {
   navigate({ ...position.value, chapter: index, page: 0 })
 }
 
-function openHit(hit) {
+function openHit(hit, highlight = true) {
   const hitBook = bookById.value.get(hit.work)
   const chapterIndex = hitBook?.chapters.findIndex(item => item.number === hit.chapter) ?? -1
   if (chapterIndex < 0) return
   const hitChapter = hitBook.chapters[chapterIndex]
   const index = pageFor(paginate(hitChapter.sections), hit.id)
   if (index < 0) return
-  selectedHit.value = hit
+  selectedHit.value = highlight ? hit : null
   navigate({ work: hit.work, chapter: chapterIndex, page: index })
   if (window.matchMedia('(max-width: 760px)').matches) {
     reader.value?.scrollIntoView({ behavior: reduced.value ? 'instant' : 'smooth', block: 'start' })
@@ -165,7 +170,7 @@ function submitOnEnter(event) {
   search()
 }
 
-async function search(example) {
+async function search(example, nextAction = 'search') {
   if (typeof example === 'string') {
     query.value = example
     scope.value = 'all'
@@ -174,25 +179,50 @@ async function search(example) {
   request = new AbortController()
   const active = request
   const text = query.value.trim()
+  action.value = nextAction
   searched.value = true
   searching.value = Boolean(text)
   searchMode.value = text ? '' : 'empty'
   searchError.value = ''
   results.value = []
+  citation.value = null
+  connectionIndex.value = 0
+  copyStatus.value = ''
   selectedHit.value = null
   if (!text) return
   try {
-    const params = new URLSearchParams({ q: text, work: scope.value })
-    const response = await fetch(`/api/search?${params}`, { signal: active.signal })
+    const params = { q: text, work: scope.value }
+    const response = nextAction === 'cite'
+      ? await fetch('/api/cite', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+        signal: active.signal,
+      })
+      : await fetch(`/api/search?${new URLSearchParams(params)}`, { signal: active.signal })
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
     const data = await response.json()
     if (request !== active) return
-    results.value = data.results
     searchMode.value = data.mode
+    if (nextAction === 'search') results.value = data.results
+    if (data.mode === 'citation') citation.value = data
   } catch (error) {
-    if (request === active && error.name !== 'AbortError') searchError.value = '搜索服务暂时无法连接，仍可通过目录阅读。'
+    if (request === active && error.name !== 'AbortError') searchError.value = nextAction === 'cite'
+      ? '引文服务暂时无法连接，请稍后再试。'
+      : '搜索服务暂时无法连接，仍可通过目录阅读。'
   } finally {
     if (request === active) searching.value = false
+  }
+}
+
+async function copyCitation() {
+  const current = citation.value
+  const selectedText = citationText.value
+  try {
+    await navigator.clipboard.writeText(selectedText)
+    if (citation.value === current && citationText.value === selectedText) copyStatus.value = '已复制'
+  } catch {
+    if (citation.value === current && citationText.value === selectedText) copyStatus.value = '复制失败，请手动选中文案复制。'
   }
 }
 
@@ -289,7 +319,7 @@ onUnmounted(() => {
 
       <section class="panel search-panel" aria-labelledby="search-title">
         <h2 id="search-title">我说话引经据典！</h2>
-        <form class="search-form" @submit.prevent="search()">
+        <form class="search-form" @submit.prevent="search(undefined, $event.submitter?.value === 'cite' ? 'cite' : 'search')">
           <label class="visually-hidden" for="query">输入想查找的白话或原句</label>
           <textarea id="query" v-model="query" maxlength="200" rows="2"
             placeholder="例如，像水一样滋养万物而不争" @keydown.enter.exact="submitOnEnter"></textarea>
@@ -298,7 +328,10 @@ onUnmounted(() => {
               <option value="all">两书全文</option>
               <option v-for="item in books" :key="item.id" :value="item.id">{{ item.title }}</option>
             </select>
-            <button class="primary" type="submit">{{ searching ? '查找中…' : '查找原文 →' }}</button>
+            <div class="search-buttons">
+              <button class="primary" type="submit" value="search">{{ searching && action === 'search' ? '查找中…' : '查找原文 →' }}</button>
+              <button class="cite-button" type="submit" value="cite">{{ searching && action === 'cite' ? '引文查找中…' : '引经据典' }}</button>
+            </div>
           </div>
         </form>
         <div class="examples">
@@ -307,8 +340,35 @@ onUnmounted(() => {
             @click="search(example.query)">{{ example.label }}</button>
         </div>
         <div v-if="searched" class="results" :aria-busy="searching">
-          <p v-if="searching" class="muted" role="status">正在查找相关章句…</p>
+          <p v-if="searching" class="muted" role="status">{{ action === 'cite' ? '正在选引文并计算连接语…' : '正在查找相关章句…' }}</p>
           <p v-else-if="searchError" class="muted" role="status">{{ searchError }}</p>
+          <template v-else-if="action === 'cite'">
+            <div v-if="citation" class="citation">
+              <p class="citation-text">{{ citationText }}</p>
+              <div class="citation-actions">
+                <button class="text-button" type="button" @click="openHit(citation.source, false)">
+                  出处 · {{ bookById.get(citation.source.work).title }} · {{ chapterLabel(citation.source) }} <span aria-hidden="true">↗</span>
+                </button>
+                <div class="citation-copy">
+                  <button class="text-button" type="button" @click="copyCitation">复制文案</button>
+                  <span class="muted" role="status">{{ copyStatus }}</span>
+                </div>
+              </div>
+              <details v-if="citation.connections?.length" class="connection-scores">
+                <summary>连接语评分</summary>
+                <p class="muted">{{ citation.connection_model }} · 平均对数概率，从高到低排列。</p>
+                <ol>
+                  <li v-for="(option, index) in citation.connections" :key="option.phrase">
+                    <button type="button" :aria-pressed="connectionIndex === index" @click="connectionIndex = index; copyStatus = ''">
+                      <span>{{ option.phrase }}</span><span class="connection-score">{{ option.score.toFixed(3) }}</span>
+                    </button>
+                  </li>
+                </ol>
+              </details>
+              <p v-else class="muted">连接语模型暂不可用，本次使用通用接法。</p>
+            </div>
+            <p v-else class="muted" role="status">{{ searchMode === 'empty' ? '请输入要加入引文的话。' : searchMode === 'unavailable' ? '引文服务暂不可用，请稍后再试。' : '暂未找到合适的引文。可以补充一点上下文再试。' }}</p>
+          </template>
           <template v-else>
             <p v-if="searchMode === 'literal'" class="muted" role="status">句意检索暂不可用，当前按原文字词查找。</p>
             <p v-if="!results.length" class="muted" role="status">{{ searchMode === 'empty' ? '请输入白话或原句。' : '当前范围内没有找到相关章句。' }}</p>

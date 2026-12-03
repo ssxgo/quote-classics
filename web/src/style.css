@@ -306,12 +306,28 @@ select {
 }
 .search-form textarea::placeholder { color: #74695c; }
 .search-actions select { height: 35px; }
+.search-actions { flex-wrap: wrap; }
+.search-buttons { display: flex; flex-wrap: wrap; gap: 7px; }
 .primary { border: 1px solid var(--red); border-radius: 4px; background: var(--red); color: #fffaf2; padding: 8px 13px; font-size: .85rem; }
 .primary:hover { background: var(--red-dark); }
+.cite-button { border: 1px solid #bba68c; border-radius: 4px; background: #f6efe2; color: var(--red-dark); padding: 8px 10px; font-size: .85rem; }
+.cite-button:hover { border-color: var(--red); background: #f0e4d3; }
 .examples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; font-size: .74rem; color: var(--muted); }
 .examples button { border: 1px solid #e0d4c2; border-radius: 4px; padding: 4px 8px; color: var(--red-dark); background: #f8f1e6; }
 .examples button:hover { border-color: var(--red); }
 .results { margin-top: 11px; }
+.citation { border: 1px solid var(--line); border-left: 2px solid #a25442; border-radius: 4px; background: #faf6eb; padding: 10px 12px; }
+.citation-text { white-space: pre-wrap; overflow-wrap: anywhere; font: 1rem/1.8 var(--serif); }
+.citation-actions, .citation-copy { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.citation-actions { margin-top: 7px; justify-content: space-between; font-size: .76rem; }
+.citation-actions button { text-align: left; }
+.connection-scores { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: .76rem; }
+.connection-scores summary { color: var(--red-dark); cursor: pointer; }
+.connection-scores p { margin-top: 5px; }
+.connection-scores ol { display: grid; gap: 4px; list-style: none; padding: 0; margin-top: 6px; }
+.connection-scores button { width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 3px; background: #fffcf3; color: var(--ink); text-align: left; }
+.connection-scores button[aria-pressed="true"] { border-color: #c39583; background: #f3e6d9; }
+.connection-score { flex: none; color: var(--red-dark); font-variant-numeric: tabular-nums; }
 .results-title, .muted { color: var(--muted); font-size: .8rem; line-height: 1.6; }
 .result-list { list-style: none; padding: 0 4px 0 0; margin-top: 7px; max-height: 210px; overflow: auto; animation: results-arrive .18s cubic-bezier(0, 0, .38, .9) both; }
 @keyframes results-arrive {

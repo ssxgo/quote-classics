@@ -1,10 +1,56 @@
 import unittest
+from unittest.mock import patch
 
 from search_vectors import encode_passage, encode_tokens, embed, passage_windows
 from server import Search
 
 
 class SearchTest(unittest.TestCase):
+    def test_citation_appends_source_text_without_rewriting_the_input(self):
+        search = Search()
+        for query, work, target, quote, attribution in [
+            ('看到别人的长处就向他学习，看到短处就反省自己。', 'analects',
+             'analects:4:17', '见贤思齐', '孔子'),
+            ('做大事要从眼前的小事开始。', 'tao_te_ching',
+             'tao_te_ching:63:1', '天下大事必作于细', '《道德经》'),
+        ]:
+            with self.subTest(query=query):
+                with patch('connectives.masked_scores', return_value=[-1, -2, -3, -4, -5, -6]):
+                    result = search.cite(query, work)
+                self.assertEqual(result['mode'], 'citation')
+                self.assertEqual(result['source']['id'], target)
+                self.assertIn(quote, result['quote'])
+                self.assertTrue(result['text'].startswith(query))
+                self.assertIn(attribution, result['text'])
+                self.assertIn(result['quote'], result['text'])
+                self.assertEqual(result['text'], result['connections'][0]['text'])
+                self.assertEqual(len(result['connections']), 3)
+
+    def test_citation_reports_connection_model_fallback(self):
+        with patch('server.rank_connectives', side_effect=OSError('offline test')):
+            with self.assertLogs('server', level='WARNING'):
+                result = Search().cite('看到别人的长处就向他学习，看到短处就反省自己。', 'analects')
+        self.assertEqual(result['mode'], 'citation')
+        self.assertEqual(result['connections'], [])
+        self.assertIsNone(result['connection_model'])
+        self.assertIn(result['quote'], result['text'])
+
+    def test_citation_can_abstain_without_suppressing_search(self):
+        search = Search()
+        for query in ['Python 怎么读取 CSV 文件', '明天航班几点起飞', 'zxqv7921']:
+            with self.subTest(query=query):
+                self.assertEqual(search.cite(query, 'all'), {'mode': 'no_match'})
+                self.assertEqual(len(search.find(query, 'all')['results']), 8)
+        self.assertEqual(search.cite('?!', 'all'), {'mode': 'empty'})
+
+    def test_citation_does_not_attribute_another_disciple_to_confucius(self):
+        from citation import excerpts
+
+        source = '有子曰：“君子务本，本立而道生。”子曰：“学而不思则罔，思而不学则殆。”'
+        self.assertEqual(list(excerpts('analects', source)), [
+            ('君子务本，本立而道生。', False), ('学而不思则罔，思而不学则殆。', True),
+        ])
+
     def test_tokenizer_matches_reference_fixtures(self):
         import json
         from search_vectors import WEB

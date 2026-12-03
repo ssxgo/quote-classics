@@ -20,6 +20,12 @@ uv run --locked uvicorn server:app --host 127.0.0.1 --port 8000
 
 开发时在第一个 PowerShell 执行 `$env:CLASSICS_WEB_DEV='1'`，再运行 `uv run --locked uvicorn server:app --host 127.0.0.1 --port 8000`。在另一个终端运行 `pnpm dev` 并打开 Vite 打印的地址。Vite 会将 API 请求代理给本机 Python 服务。
 
+## 引经据典与连接语评分
+
+「引经据典」用 BGE 选出引文，保留用户原话和所引古文。连接语由预训练的中文 RoBERTa-wwm-ext INT8 排序。模型同时读取输入和引文，逐个遮住连接语里的词元，取填回这些词元的平均对数概率。展开「连接语评分」可比较前三名并切换接法。 [模型权重](https://huggingface.co/onnx-community/chinese-roberta-wwm-ext-ONNX/tree/73482df8efce718393544578cf4a6ce1b30fdf89)
+
+首次计算连接语会下载约 104 MB 的权重到 `.index/connector-roberta/`。也可以在 `web` 目录先运行 `uv run --locked python -m connectives` 下载。输入文本始终在本机处理，权重就绪后可离线使用。模型暂不可用时，网页会注明本次使用通用接法。
+
 ## 数据与验证
 
 `pnpm corpus` 将仓库正文和两书的注解合并为网页数据。繁简转换用于字形展示，章段编号沿用数字底本。`pnpm index` 沿用仓库的 BGE 模型，分别对原文和白话资料（本页释义、原有检索提示）生成索引。缓存保存在 `.index/`，数据或模型变动后会重新生成。搜索优先纳入原文匹配，再按相关性补足最多 8 条候选。列表按输入与原文最相近分片的余弦相似度降序排列。语义检索不可用时，网页仍可按原文字词匹配。

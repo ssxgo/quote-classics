@@ -9,7 +9,10 @@ from typing import Annotated, Literal
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
+from citation import compose, excerpts, quote_vector
+from connectives import MODEL_NAME, rank_connectives
 from ranking import Ranker, character_mapping
 from search_vectors import INDEX, TEXTS, WEB, WORKS, embed, index_fingerprint, read_index
 
@@ -111,6 +114,51 @@ class Search:
                          reverse=True)
         return {'mode': mode, 'results': results}
 
+    def citation_candidates(self, text, work, indexes, vector):
+        selected = WORKS if work == 'all' else (work,)
+        for book in selected:
+            meaning = section_scores(indexes[book, 'meaning'], vector)
+            original = section_scores(indexes[book, 'original'], vector)
+            candidates = [{'key': key, 'cosine': score} for key, score in meaning.items()]
+            for candidate in ranker(book).rank(text, candidates, limit=5):
+                key = candidate['key']
+                for quote, confucius in excerpts(book, documents(book)[key][0]):
+                    direct = float(quote_vector(quote.rstrip('。！？')) @ vector)
+                    evidence = candidate['score'] - meaning[key]
+                    score = .30 * meaning[key] + .65 * direct + .05 * original[key] + .15 * evidence
+                    if meaning[key] >= .53 and direct >= .44 and score >= .55:
+                        yield score, book, key, quote, confucius
+
+    def cite(self, raw, work):
+        raw = raw.strip()
+        text = unicodedata.normalize('NFKC', raw).translate(character_map())
+        if not any(char.isalnum() for char in text):
+            return {'mode': 'empty'}
+        try:
+            indexes = semantic_indexes(INDEX.stat().st_mtime_ns, corpus_path().stat().st_mtime_ns)
+            candidates = self.citation_candidates(text, work, indexes, self.encode(text))
+            match = max(candidates, key=lambda item: item[0], default=None)
+        except Exception:
+            LOGGER.warning('Citation search unavailable', exc_info=True)
+            return {'mode': 'unavailable'}
+        if match is None:
+            return {'mode': 'no_match'}
+        _, book, key, quote, confucius = match
+        _, chapter, section = key.split(':')
+        source_name = '孔子' if confucius else {'analects': '《论语》', 'tao_te_ching': '《道德经》'}[book]
+        try:
+            connections = rank_connectives(raw, source_name, quote)
+        except Exception:
+            LOGGER.warning('Connective model unavailable', exc_info=True)
+            connections = []
+        return {
+            'mode': 'citation', 'quote': quote,
+            'text': connections[0]['text'] if connections else compose(raw, book, quote, confucius),
+            'connections': connections, 'connection_model': MODEL_NAME if connections else None,
+            'source': {'id': f'{book}:{chapter}:{section}', 'work': book,
+                       'chapter': int(chapter), 'section': int(section)},
+        }
+
 
 DIST = WEB / 'dist'
 PRODUCTION = os.getenv('CLASSICS_WEB_DEV', os.getenv('YANJING_WEB_DEV')) != '1' and (DIST / 'index.html').is_file()
@@ -156,6 +204,16 @@ def book(work: str):
 @app.get('/api/search')
 def find(q: Annotated[str, Query(max_length=200)] = '', work: WorkFilter = 'all'):
     return search.find(q, work)
+
+
+class CitationRequest(BaseModel):
+    q: str = Field(max_length=200)
+    work: WorkFilter = 'all'
+
+
+@app.post('/api/cite')
+def cite(request: CitationRequest):
+    return search.cite(request.q, request.work)
 
 
 if PRODUCTION:
