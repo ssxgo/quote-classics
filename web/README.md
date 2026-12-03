@@ -28,6 +28,10 @@ uv run --locked uvicorn server:app --host 127.0.0.1 --port 8000
 
 ## 数据与验证
 
+「文物寻览」从国立故宫博物院开放馆藏中选取陶瓷、玉器、铜器各 16 件。每件保留馆藏编号、官方说明节选、来源及原图地址。项目把官方公开图像转为最长边 600 px 的 WebP，卡片提供馆藏链接和 CC BY 4.0 署名。风格标签和外观观察由项目整理。 [馆藏开放规则](https://digitalarchive.npm.gov.tw/opendata)
+
+文物检索复用本地 BGE，用余弦相似度比较输入与藏品文字。明确的风格词在对应风格组内排序，泛浏览请求轮换展示四组精选。缩略图和描述随项目打包，`pnpm index` 会生成本地文物向量缓存。
+
 `pnpm corpus` 将仓库正文和两书的注解合并为网页数据。繁简转换用于字形展示，章段编号沿用数字底本。`pnpm index` 沿用仓库的 BGE 模型，分别对原文和白话资料（本页释义、原有检索提示）生成索引。缓存保存在 `.index/`，数据或模型变动后会重新生成。搜索优先纳入原文匹配，再按相关性补足最多 8 条候选。列表按输入与原文最相近分片的余弦相似度降序排列。语义检索不可用时，网页仍可按原文字词匹配。
 
 两书正文、检索资料和模型放在 [data](data)。正文底本信息见 [catalog.json](data/catalog.json)，语义模型采用固定修订的 Xenova 量化版，繁简字形使用 OpenCC.js。第三方许可证见 [data/licenses](data/licenses)。[BGE 原版](https://huggingface.co/BAAI/bge-small-zh-v1.5) · [Xenova 量化版](https://huggingface.co/Xenova/bge-small-zh-v1.5/tree/75c43b069aac4d136ba6bc1122f995fedcfd2781) · [OpenCC.js](https://github.com/nk2028/opencc-js)

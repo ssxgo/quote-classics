@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "corpus": "node scripts/prepare-corpus.mjs",
-    "index": "uv run --locked python -m search_vectors",
+    "index": "uv run --locked python -m search_vectors && uv run --locked python -m artifacts",
     "dev": "pnpm corpus && pnpm index && vite --host 127.0.0.1",
     "build": "pnpm corpus && pnpm index && vite build",
     "test": "pnpm corpus && node --test"

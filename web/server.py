@@ -11,6 +11,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from artifacts import search_artifacts
 from citation import compose, excerpts, quote_vector
 from connectives import MODEL_NAME, rank_connectives
 from ranking import Ranker, character_mapping
@@ -204,6 +205,12 @@ def book(work: str):
 @app.get('/api/search')
 def find(q: Annotated[str, Query(max_length=200)] = '', work: WorkFilter = 'all'):
     return search.find(q, work)
+
+
+@app.get('/api/artifacts')
+def find_artifacts(q: Annotated[str, Query(max_length=200)] = '',
+                   page: Annotated[int, Query(ge=0, le=1000)] = 0):
+    return search_artifacts(q, page)
 
 
 class CitationRequest(BaseModel):

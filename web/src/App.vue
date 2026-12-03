@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import BookLeaf from './BookLeaf.vue'
+import MuseumView from './MuseumView.vue'
 import { paginate, pageFor } from './pages.mjs'
 import inkDeer from './ink-deer.webp'
 import pageTurnSound from './page-turn.wav'
@@ -40,6 +41,7 @@ const searchMode = ref('')
 const searchError = ref('')
 const sources = ref(null)
 const reader = ref(null)
+const museumOpen = ref(window.location.hash === '#museum')
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const reduced = ref(motion.matches)
 let revealFrame = 0
@@ -151,12 +153,19 @@ function similarityLabel(similarity) {
 }
 
 function onKeys(event) {
-  if (sources.value?.open || event.altKey || event.ctrlKey || event.metaKey
+  if (museumOpen.value || sources.value?.open || event.altKey || event.ctrlKey || event.metaKey
       || event.target.closest?.('input, textarea, select, [contenteditable]')) return
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
     event.preventDefault()
     flip(event.key === 'ArrowLeft' ? -1 : 1)
   }
+}
+
+async function updateView() {
+  museumOpen.value = window.location.hash === '#museum'
+  window.scrollTo(0, 0)
+  await nextTick()
+  document.getElementById(museumOpen.value ? 'museum-title' : 'classics-title')?.focus({ preventScroll: true })
 }
 
 function motionChanged(event) {
@@ -242,11 +251,13 @@ async function load() {
 onMounted(() => {
   load()
   window.addEventListener('keydown', onKeys)
+  window.addEventListener('hashchange', updateView)
   motion.addEventListener('change', motionChanged)
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeys)
+  window.removeEventListener('hashchange', updateView)
   motion.removeEventListener('change', motionChanged)
   cancelAnimationFrame(revealFrame)
   pageAudio?.pause()
@@ -258,14 +269,19 @@ onUnmounted(() => {
   <header class="masthead">
     <div class="shell topbar">
       <div class="brand"><span class="brand-stamp" aria-hidden="true">典</span>古籍翻阅</div>
-      <button class="text-button source-button" type="button" @click="sources.showModal()">版本与来源 <span aria-hidden="true">↗</span></button>
+      <nav class="top-links" aria-label="网站导航">
+        <a v-if="museumOpen" class="text-button source-button" href="#">典籍拾读</a>
+        <a class="text-button source-button" href="#museum" :aria-current="museumOpen ? 'page' : undefined">文物寻览</a>
+        <button v-if="!museumOpen" class="text-button source-button" type="button" @click="sources.showModal()">版本与来源 <span aria-hidden="true">↗</span></button>
+      </nav>
     </div>
   </header>
 
-  <main class="shell">
+  <MuseumView v-if="museumOpen" />
+  <main v-show="!museumOpen" class="shell">
     <div class="intro">
       <div class="intro-copy">
-        <h1>典籍拾读</h1>
+        <h1 id="classics-title" tabindex="-1">典籍拾读</h1>
       </div>
       <div class="intro-art" aria-hidden="true"></div>
     </div>
@@ -431,7 +447,7 @@ onUnmounted(() => {
     </dialog>
   </main>
 
-  <div class="shell page-deer" aria-hidden="true">
+  <div v-show="!museumOpen" class="shell page-deer" aria-hidden="true">
     <img :src="inkDeer" alt="" width="480" height="240">
   </div>
 </template>

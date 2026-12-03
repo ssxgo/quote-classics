@@ -49,6 +49,9 @@ h1, h2, h3, p, ol, ul, figure { margin: 0; }
 .text-button:hover:not(:disabled) { text-decoration: underline; text-underline-offset: .25em; }
 .source-button { font-size: .82rem; white-space: nowrap; }
 .source-button span { margin-left: 4px; }
+.top-links { display: flex; align-items: center; flex-wrap: wrap; justify-content: end; gap: 4px clamp(8px, 2vw, 20px); }
+.top-links a { text-decoration: none; }
+.top-links a[aria-current="page"] { font-weight: 700; }
 .intro {
   isolation: isolate;
   position: relative;
